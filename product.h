@@ -1,32 +1,32 @@
-#ifndef PRODUCT_H
-#define PRODUCT_H
+#ifndef OBI_H
+#define OBI_H
 
-#define MAX_NAME 100
-#define MAX_CATEGORY 50
-#define MAX_MANUFACTURER 50
-
-typedef struct {
+typedef struct ObiItem {
     int id;
-    char name[MAX_NAME];
-    char category[MAX_CATEGORY];
+    char name[100];
+    char brand[100];
+    char category[50];
     float price;
-    int quantity;
-    char manufacturer[MAX_MANUFACTURER];
-} Product;
+    int quant;
+
+    struct ObiItem *next;
+    struct ObiItem *prev;
+} obi_item;
 
 typedef struct {
-    Product *items;
-    int count;
-    int capacity;
-} ProductDB;
+    obi_item *fr;
+    obi_item *lt;
+    int n;
+} obi_list;
 
-void db_init(ProductDB *db);
-void db_free(ProductDB *db);
-int db_add(ProductDB *db, Product p);
-int db_delete(ProductDB *db, int index);
-int db_edit(ProductDB *db, int index, Product p);
-int db_load(ProductDB *db, const char *filename);
-int db_save(ProductDB *db, const char *filename);
-void db_print(const ProductDB *db);
+void load_OBI (obi_list *list, const char *filename);
+void save_OBI (obi_list *list, const char *filename);
+void free_OBI (obi_list *list);
+void add_OBI  (obi_list *list, int id, const char *name, const char *brand,
+               const char *category, float price, int quant);
+void print_OBI(obi_list *list);
+void del_OBI  (obi_list *list, int index);
+void edit_OBI (obi_list *list);
+void search_OBI(obi_list *list);
 
-#endif
+#endif // OBI_H
