@@ -1,100 +1,120 @@
-#include "product.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "obi.h"
 
-static void ensure_capacity(ProductDB *db, int needed) {
-    if (db->capacity >= needed) return;
-    int new_cap = db->capacity == 0 ? 4 : db->capacity * 2;
-    while (new_cap < needed) new_cap *= 2;
-    Product *new_items = realloc(db->items, new_cap * sizeof(Product));
-    if (!new_items) {
-        fprintf(stderr, "Ошибка выделения памяти\n");
-        exit(1);
-    }
-    db->items = new_items;
-    db->capacity = new_cap;
-}
-
-void db_init(ProductDB *db) {
-    db->items = NULL;
-    db->count = 0;
-    db->capacity = 0;
-}
-
-void db_free(ProductDB *db) {
-    free(db->items);
-    db->items = NULL;
-    db->count = 0;
-    db->capacity = 0;
-}
-
-int db_add(ProductDB *db, Product p) {
-    ensure_capacity(db, db->count + 1);
-    db->items[db->count++] = p;
-    return 0;
-}
-
-int db_delete(ProductDB *db, int index) {
-    if (index < 0 || index >= db->count) return -1;
-    for (int i = index; i < db->count - 1; i++) {
-        db->items[i] = db->items[i + 1];
-    }
-    db->count--;
-    return 0;
-}
-
-int db_edit(ProductDB *db, int index, Product p) {
-    if (index < 0 || index >= db->count) return -1;
-    db->items[index] = p;
-    return 0;
-}
-
-int db_load(ProductDB *db, const char *filename) {
+void load_OBI(obi_list *list, const char *filename) {
     FILE *f = fopen(filename, "r");
-    if (!f) return -1;
-    char line[512];
-    while (fgets(line, sizeof(line), f)) {
-        size_t len = strlen(line);
-        while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) {
-            line[--len] = '\0';
-        }
-        Product p;
-        int res = sscanf(line, "%d;%99[^;];%49[^;];%f;%d;%49[^\n]",
-                         &p.id, p.name, p.category, &p.price, &p.quantity, p.manufacturer);
-        if (res == 6) {
-            db_add(db, p);
-        } else {
-            fprintf(stderr, "Ошибка чтения строки: %s\n", line);
-        }
+    if (!f) return;
+    int id, quant;
+    float price;
+    char name[100], brand[100], category[50];
+    while (fscanf(f, "%i %99s %99s %49s %f %i",
+                  &id, name, brand, category, &price, &quant) == 6) {
+        add_OBI(list, id, name, brand, category, price, quant);
     }
     fclose(f);
-    return 0;
 }
 
-int db_save(ProductDB *db, const char *filename) {
+void save_OBI(obi_list *list, const char *filename) {
     FILE *f = fopen(filename, "w");
-    if (!f) return -1;
-    for (int i = 0; i < db->count; i++) {
-        Product *p = &db->items[i];
-        fprintf(f, "%d;%s;%s;%.2f;%d;%s\n",
-                p->id, p->name, p->category, p->price, p->quantity, p->manufacturer);
+    if (!f) { printf("Cannot open file\n"); return; }
+    for (obi_item *p = list->fr; p; p = p->next) {
+        fprintf(f, "%i %s %s %s %.2f %i\n",
+                p->id, p->name, p->brand, p->category, p->price, p->quant);
     }
     fclose(f);
-    return 0;
 }
 
-void db_print(const ProductDB *db) {
-    if (db->count == 0) {
-        printf("База данных пуста.\n");
-        return;
+void free_OBI(obi_list *list) {
+    obi_item *p = list->fr;
+    while (p) {
+        obi_item *n = p->next;
+        free(p);
+        p = n;
     }
-    printf("\nСписок товаров:\n");
-    printf("%-5s %-5s %-30s %-20s %-10s %-10s %-20s\n",
-           "Индекс", "ID", "Название", "Категория", "Цена", "Кол-во", "Производитель");
-    for (int i = 0; i < db->count; i++) {
-        Product *p = &db->items[i];
-        printf("%-5d %-5d %-30s %-20s %-10.2f %-10d %-20s\n",
-               i, p->id, p->name, p->category, p->price, p->quantity, p->manufacturer);
+    list->fr = list->lt = NULL;
+    list->n = 0;
+}
+
+void add_OBI(obi_list *list, int id, const char *name, const char *brand,
+             const char *category, float price, int quant) {
+    obi_item *p = malloc(sizeof(obi_item));
+    if (!p) return;
+    p->id = id;
+    strncpy(p->name, name, 99);         p->name[99] = 0;
+    strncpy(p->brand, brand, 99);       p->brand[99] = 0;
+    strncpy(p->category, category, 49); p->category[49] = 0;
+    p->price = price;
+    p->quant = quant;
+    p->next = NULL;
+    p->prev = list->lt;
+    if (list->lt) list->lt->next = p;
+    else          list->fr = p;
+    list->lt = p;
+    list->n++;
+}
+
+void print_OBI(obi_list *list) {
+    if (!list->fr) { printf("List is empty.\n"); return; }
+    printf("%-4s %-20s %-15s %-15s %-10s %-6s\n",
+           "N", "Name", "Brand", "Category", "Price", "Qty");
+    int i = 1;
+    for (obi_item *p = list->fr; p; p = p->next, i++) {
+        printf("%-4i %-20s %-15s %-15s %-10.2f %-6i\n",
+               i, p->name, p->brand, p->category, p->price, p->quant);
     }
+}
+
+void del_OBI(obi_list *list, int index) {
+    if (index < 0 || index >= list->n) { printf("Invalid index.\n"); return; }
+    obi_item *p = list->fr;
+    for (int i = 0; i < index && p; i++) p = p->next;
+    if (!p) return;
+    if (p->prev) p->prev->next = p->next;
+    else         list->fr = p->next;
+    if (p->next) p->next->prev = p->prev;
+    else         list->lt = p->prev;
+    free(p);
+    list->n--;
+    printf("Deleted.\n");
+}
+
+void edit_OBI(obi_list *list) {
+    int index;
+    printf("Which number to edit? "); scanf("%i", &index);
+    if (index < 1 || index > list->n) { printf("Invalid.\n"); return; }
+    obi_item *p = list->fr;
+    for (int i = 0; i < index - 1 && p; i++) p = p->next;
+    if (!p) return;
+
+    int id, quant; float price;
+    char name[100], brand[100], category[50];
+    printf("Enter id : ");       scanf("%i", &id);
+    printf("Enter name : ");     scanf("%99s", name);
+    printf("Enter brand : ");    scanf("%99s", brand);
+    printf("Enter category : "); scanf("%49s", category);
+    printf("Enter price : ");    scanf("%f", &price);
+    printf("Enter quantity : "); scanf("%i", &quant);
+
+    p->id = id;
+    strncpy(p->name, name, 99);         p->name[99] = 0;
+    strncpy(p->brand, brand, 99);       p->brand[99] = 0;
+    strncpy(p->category, category, 49); p->category[49] = 0;
+    p->price = price;
+    p->quant = quant;
+    printf("Edited.\n");
+}
+
+void search_OBI(obi_list *list) {
+    int id;
+    printf("Enter id to search: "); scanf("%i", &id);
+    for (obi_item *p = list->fr; p; p = p->next) {
+        if (p->id == id) {
+            printf("Found: %i | %s | %s | %s | %.2f | %i\n",
+                   p->id, p->name, p->brand, p->category, p->price, p->quant);
+            return;
+        }
+    }
+    printf("Not found.\n");
 }
